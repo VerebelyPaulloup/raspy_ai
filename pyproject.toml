@@ -1,0 +1,27 @@
+[project]
+name = "raspai"
+version = "0.1.0"
+description = "Rasberry Ai model pipeline"
+readme = "README.md"
+authors = [
+    { name = "VerebelyPaulloup", email = "verebelyi.polo@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "albumentations>=2.0.8",
+    "numpy>=2.5.4",
+    "onnx>=1.23.2",
+    "opencv-python>=5.0.0.93",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+]
+
+[project.scripts]
+raspai = "raspai_model:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "raspai_model"
