@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Crée l'arborescence ignorée par git (dataset/, output_model/) et télécharge MNIST.
+# Crée l'arborescence ignorée par git (dataset/, models/) et télécharge MNIST.
 #
 # Usage :
-#   ./scripts/setup_project.sh                # crée les dossiers + télécharge MNIST
-#   ./scripts/setup_project.sh --no-download  # crée seulement les dossiers
+#   ./docker/setup_project.sh                # crée les dossiers + télécharge MNIST
+#   ./docker/setup_project.sh --no-download  # crée seulement les dossiers
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DATASET_DIR="$ROOT/dataset"
-OUTPUT_DIR="$ROOT/output_model"
+OUTPUT_DIR="$ROOT/models"
 # Même layout que torchvision.datasets.MNIST(root="dataset") -> pas de re-téléchargement
 MNIST_RAW="$DATASET_DIR/MNIST/raw"
 MNIST_URL="https://ossci-datasets.s3.amazonaws.com/mnist"

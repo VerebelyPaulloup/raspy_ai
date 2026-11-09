@@ -12,12 +12,13 @@ Le jeu de données de départ est **MNIST**.
 
 ```bash
 uv sync
-./setup_project.sh # pour installer le dataset
+./docker/setup_project.sh # dossiers + dataset MNIST
+make                      # compile l'inférence C -> build/inference
 ```
 
-Le script `setup_project.sh` (curl et gunzip):
+Le script `docker/setup_project.sh` (curl et gunzip):
 
-1. crée les dossiers ignorés par git (`dataset/`, `output_model/`) ;
+1. crée les dossiers ignorés par git (`dataset/`, `models/`) ;
 2. télécharge MNIST (train + test) dans `dataset/MNIST/raw/` — le format attendu par `torchvision.datasets.MNIST(root="dataset")`, donc pas de re-téléchargement côté Python.
 
 Option `--no-download` pour ne créer que les dossiers.
@@ -26,23 +27,37 @@ Option `--no-download` pour ne créer que les dossiers.
 
 ```
 RaspAi/
-├── src/
+├── docker/
+│   ├── Dockerfile               # image d'entraînement + build C
+│   └── setup_project.sh         # création des dossiers + téléchargement MNIST
+├── training/                    # entraînement PyTorch (MLP + CNN) et export des poids
 │   ├── train_test.py            # boucle d'entraînement / test
 │   └── raspai_model/
-│       ├── model.py             # architecture du réseau
-│       ├── loss.py              # fonction de perte
-│       ├── optimizer.py         # optimiseur / scheduler
-│       ├── eval.py              # évaluation
-│       └── confusion_matrix.py  # matrice de confusion
-├── scripts/
-│   └── setup_project.sh         # création des dossiers + téléchargement MNIST
+│       ├── Model.py             # architecture du réseau
+│       ├── Loss.py              # fonction de perte
+│       └── eval.py              # évaluation
+├── models/                      # (gitignore) modèles entraînés et poids exportés
+│   ├── checkpoints/             # poids .pt
+│   ├── onnx/                    # modèles exportés pour le Raspberry
+│   └── logs/                    # métriques, matrices de confusion
+├── inference_c/                 # inférence en C
+│   ├── neural_network.c/.h
+│   └── main.c
+├── utils/                       # fonctions utilitaires
+│   ├── DataLoader.py            # chargement / prétraitement
+│   └── confusion_matrix.py      # matrice de confusion
 ├── dataset/                     # (gitignore) données MNIST
-└── output_model/                # (gitignore) sorties
-    ├── checkpoints/             # poids .pt
-    ├── onnx/                    # modèles exportés pour le Raspberry
-    └── logs/                    # métriques, matrices de confusion
+├── Makefile                     # compilation du code C
+└── README.md
 ```
 
 ## Dépendances principales
 
 `torch`, `torchvision`, `onnx`, `numpy`, `opencv-python`, `albumentations`.
+
+## Docker
+
+```bash
+docker build -f docker/Dockerfile -t raspai .
+docker run -it raspai
+```
