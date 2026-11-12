@@ -1,6 +1,8 @@
 import torch
 import torch.nn as nn
 from tqdm import tqdm
+from typing import Dict, Optional
+from pathlib import Path
 
 from utils.metric_and_matrix import plot_loss
 
@@ -26,11 +28,11 @@ def eval_model(model: nn.Module, loss_fn, loader: torch.utils.data.DataLoader, d
         total += loss_fn(model(x), y).item()
     return total / len(loader)
 
-
 def training_loop(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer, n_epochs: int,
                   train_loader: torch.utils.data.DataLoader,
-                  val_loader: torch.utils.data.DataLoader, device="cpu",
-                  plot_path="loss.png", show_plot=False):
+                  val_loader: torch.utils.data.DataLoader, device:str="cpu",
+                  plot_path:Optional[str]=None, show_plot:bool=False, save_path:Optional[str]= None):
+
     model.to(device)
     best_vloss = float("inf")
     train_losses, val_losses = [], []
@@ -43,8 +45,8 @@ def training_loop(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer, n
             print(f"epoch {epoch + 1}/{n_epochs}  train={loss:.4f}  val={vloss:.4f}")
             if vloss < best_vloss:
                 best_vloss = vloss
-                torch.save(model.state_dict(), "best_epoch.pt")
-            torch.save(model.state_dict(), "last_epoch.pt")
+                torch.save(model.state_dict(), f"{save_path}/best_epoch.pt")
+            torch.save(model.state_dict(), f"{save_path}last_epoch.pt")
     except KeyboardInterrupt:
         print(f"\nEntraînement interrompu après {len(train_losses)} epoch(s)")
     finally:

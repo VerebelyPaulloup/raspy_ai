@@ -16,6 +16,8 @@ Entraînement :
                     transform=transforms.Compose([transforms.ToTensor(),
                                                   transforms.Normalize((m,), (s,))]))
 """
+
+
 from __future__ import annotations
 
 import argparse

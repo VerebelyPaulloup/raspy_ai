@@ -7,9 +7,14 @@ from training.train_test import training_loop
 from utils.MLP import MLP
 from utils.metric_and_matrix import compute_confusion_matrix, metrics_from_cm
 
-EPOCHS = 10
-BATCH_SIZE = 64
-LR = 1e-3
+import os
+import argparse
+import
+
+def config():
+    parser = argparse.ArgumentParser()
+
+    pass
 
 
 def main():
