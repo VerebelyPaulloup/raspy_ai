@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 from tqdm import tqdm
 
+from utils.metric_and_matrix import plot_loss
 
 def train_one_epoch(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer,
                     loader: torch.utils.data.DataLoader, device):
@@ -16,7 +17,6 @@ def train_one_epoch(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer,
         total += loss.item()
     return total / len(loader)
 
-
 @torch.no_grad()
 def eval_model(model: nn.Module, loss_fn, loader: torch.utils.data.DataLoader, device):
     model.eval()
@@ -29,14 +29,25 @@ def eval_model(model: nn.Module, loss_fn, loader: torch.utils.data.DataLoader, d
 
 def training_loop(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer, n_epochs: int,
                   train_loader: torch.utils.data.DataLoader,
-                  val_loader: torch.utils.data.DataLoader, device="cpu"):
+                  val_loader: torch.utils.data.DataLoader, device="cpu",
+                  plot_path="loss.png", show_plot=False):
     model.to(device)
     best_vloss = float("inf")
-    for epoch in range(n_epochs):
-        loss = train_one_epoch(model, loss_fn, optimizer, train_loader, device)
-        vloss = eval_model(model, loss_fn, val_loader, device)
-        print(f"epoch {epoch + 1}/{n_epochs}  train={loss:.4f}  val={vloss:.4f}")
-        if vloss < best_vloss:
-            best_vloss = vloss
-            torch.save(model.state_dict(), "best_epoch.pt")
-        torch.save(model.state_dict(), "last_epoch.pt")
+    train_losses, val_losses = [], []
+    try:
+        for epoch in range(n_epochs):
+            loss = train_one_epoch(model, loss_fn, optimizer, train_loader, device)
+            vloss = eval_model(model, loss_fn, val_loader, device)
+            train_losses.append(loss)
+            val_losses.append(vloss)
+            print(f"epoch {epoch + 1}/{n_epochs}  train={loss:.4f}  val={vloss:.4f}")
+            if vloss < best_vloss:
+                best_vloss = vloss
+                torch.save(model.state_dict(), "best_epoch.pt")
+            torch.save(model.state_dict(), "last_epoch.pt")
+    except KeyboardInterrupt:
+        print(f"\nEntraînement interrompu après {len(train_losses)} epoch(s)")
+    finally:
+        if train_losses:
+            plot_loss(train_losses, val_losses, save_path=plot_path, show=show_plot)
+    return train_losses, val_losses
