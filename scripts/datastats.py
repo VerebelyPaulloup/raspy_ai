@@ -84,18 +84,18 @@ try:
 
         def __getitem__(self, i):
             from PIL import Image
-            img = Image.fromarray(self.data[i].numpy())    # PIL -> compatible avec toutes les transforms
+            img = Image.fromarray(self.data[i].numpy())
             target = int(self.targets[i])
             if self.transform:
                 img = self.transform(img)
             if self.target_transform:
                 target = self.target_transform(target)
             return img, target
-except ImportError:  # stats utilisables sans torch (ex. sur le Raspberry)
+except ImportError:
     pass
 
 
-# --------------------------------------------------------------------------- statistiques
+
 def compute_stats(x: np.ndarray, y: np.ndarray, num_classes: int | None = None) -> dict:
     if x.ndim == 3:
         x = x[..., None]                                    # (N,H,W,1)
