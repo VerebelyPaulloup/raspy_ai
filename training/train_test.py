@@ -1,0 +1,42 @@
+import torch
+import torch.nn as nn
+from tqdm import tqdm
+
+
+def train_one_epoch(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer,
+                    loader: torch.utils.data.DataLoader, device):
+    model.train()
+    total = 0.0
+    for x, y in tqdm(loader, desc="train", leave=False):
+        x, y = x.to(device), y.to(device)
+        optimizer.zero_grad()
+        loss = loss_fn(model(x), y)
+        loss.backward()
+        optimizer.step()
+        total += loss.item()
+    return total / len(loader)
+
+
+@torch.no_grad()
+def eval_model(model: nn.Module, loss_fn, loader: torch.utils.data.DataLoader, device):
+    model.eval()
+    total = 0.0
+    for x, y in loader:
+        x, y = x.to(device), y.to(device)
+        total += loss_fn(model(x), y).item()
+    return total / len(loader)
+
+
+def training_loop(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer, n_epochs: int,
+                  train_loader: torch.utils.data.DataLoader,
+                  val_loader: torch.utils.data.DataLoader, device="cpu"):
+    model.to(device)
+    best_vloss = float("inf")
+    for epoch in range(n_epochs):
+        loss = train_one_epoch(model, loss_fn, optimizer, train_loader, device)
+        vloss = eval_model(model, loss_fn, val_loader, device)
+        print(f"epoch {epoch + 1}/{n_epochs}  train={loss:.4f}  val={vloss:.4f}")
+        if vloss < best_vloss:
+            best_vloss = vloss
+            torch.save(model.state_dict(), "best_epoch.pt")
+        torch.save(model.state_dict(), "last_epoch.pt")

@@ -7,8 +7,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATASET_DIR="$ROOT/dataset"
-OUTPUT_DIR="$ROOT/models"
+DATASET_DIR="$ROOT/RaspAi/dataset"
+OUTPUT_DIR="$ROOT/RaspAi/models"
 # Même layout que torchvision.datasets.MNIST(root="dataset") -> pas de re-téléchargement
 MNIST_RAW="$DATASET_DIR/MNIST/raw"
 MNIST_URL="https://ossci-datasets.s3.amazonaws.com/mnist"
