@@ -9,15 +9,15 @@ extern "C"
 {
 #include "Bmp2Matrix.h"
 #include "TraitementImage.h"
-    void MasqueBitmap(BMP *pBitmap, unsigned char val); // définie dans TraitementImage.c mais absente du .h
 }
 
+// Fallback on a certain model if makefile doesn't have one defined
 #ifndef MODEL_PATH
 #define MODEL_PATH "../models/CNN_augmented_20261123_110212/best_epoch.txt"
 #endif
 
-constexpr int kPhotoSize = 64;        // comme tailleLargeurPhoto dans Traitement/main.c
-constexpr unsigned char kSeuil = 128; // 230 dans Traitement/main.c, à ajuster selon la lumière
+constexpr int kPhotoSize = 64;
+constexpr unsigned char kSeuil = 128;
 
 std::atomic<bool> running(true);
 void sigHandler(int) { running = false; }
@@ -92,8 +92,8 @@ int main(int argc, char **argv)
 
     cv::VideoWriter writer(
         "appsrc ! videoconvert ! video/x-raw,format=I420 ! "
-        "x264enc tune=zerolatency speed-preset=ultrafast bitrate=4000 key-int-max=15 ! "
-        "video/x-h264,profile=baseline ! h264parse config-interval=1 ! "
+        "openh264enc bitrate=4000000 gop-size=15 ! "
+        "h264parse config-interval=1 ! "
         "mpegtsmux ! tcpserversink host=0.0.0.0 port=8554",
         cv::CAP_GSTREAMER, 0, 30, cv::Size(1280, 720), true);
     if (!writer.isOpened())

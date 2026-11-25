@@ -4,7 +4,7 @@ CC  = gcc
 TARGET = inference
 
 # Can also use make MODEL_PATH=chemin/vers/modele.txt
-MODEL_PATH = ../models/CNN_mnist_aug_20261123_110348/best_epoch.txt
+MODEL_PATH = ../models/MLP_augmented_20261123_110212/best_epoch.txt
 
 include sources.mk
 
@@ -17,6 +17,9 @@ OBJS = $(CXX_SRCS:.cpp=.o) $(C_SRCS:.c=.o)
 
 all: $(TARGET)
 
+# Wait for opencv's compilation result
+$(OBJS): | $(OPENCV_STAMP)
+
 $(TARGET): $(OBJS)
 	$(CXX) $(OBJS) -o $(TARGET) $(LDFLAGS)
 
@@ -26,10 +29,39 @@ $(TARGET): $(OBJS)
 %.o: %.c $(HDRS)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# cmake installed locally with pip (no root needed)
+CMAKE_VENV = $(CURDIR)/.cmake_venv
+CMAKE      = $(CMAKE_VENV)/bin/cmake
+
+$(CMAKE):
+	python3 -m venv $(CMAKE_VENV)
+	$(CMAKE_VENV)/bin/pip install cmake
+
+# Compile opencv
+opencv: $(OPENCV_STAMP)
+
+$(OPENCV_STAMP): | $(CMAKE)
+	$(CMAKE) -S $(OPENCV_SRC) -B $(OPENCV_BUILD) \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=$(OPENCV_INSTALL) \
+		-DBUILD_LIST=core,imgproc,imgcodecs,videoio \
+		-DBUILD_SHARED_LIBS=OFF \
+		-DOPENCV_GENERATE_PKGCONFIG=ON \
+		-DWITH_GSTREAMER=ON \
+		-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF \
+		-DBUILD_opencv_apps=OFF -DBUILD_DOCS=OFF
+	$(CMAKE) --build $(OPENCV_BUILD) -j$$(nproc)
+	$(CMAKE) --install $(OPENCV_BUILD)
+	touch $@
+
 run: $(TARGET)
 	./$(TARGET)
 
 clean:
 	rm -f $(TARGET) $(OBJS)
 
-.PHONY: all run clean
+# Remove opencv
+clean-opencv:
+	rm -rf opencv_build opencv_install
+
+.PHONY: all run clean opencv clean-opencv

@@ -13,6 +13,8 @@ Pour exécuter, tapez : /
 #ifndef BMP2MATRIX_H
 #define BMP2MATRIX_H
 
+#include <stdio.h>
+
 typedef struct{
 char signature[3];            //Signature "BM"
 unsigned int tailleFichier;   //Taille du fichier

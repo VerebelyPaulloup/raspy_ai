@@ -1,3 +1,5 @@
-opencv/
-opencv_docker_cpp_tcp
-opencv_docker_cpp_tcp.zip
+opencv_build/
+opencv_install/
+*.o
+inference
+.cmake_venv/
