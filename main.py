@@ -6,15 +6,21 @@ from datetime import datetime
 from pathlib import Path
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from training.export_methods import export_run, resolve_formats
 from training.train_test import training_loop
 from utils.CNN import CNN
 from utils.DataLoader import get_dataloaders
+from utils.metric_and_matrix import (
+    compute_confusion_matrix,
+    metrics_report,
+    plot_confusion_matrix,
+    print_report,
+    report_to_markdown,
+)
 from utils.MLP import MLP
-from utils.metric_and_matrix import (compute_confusion_matrix, metrics_report, plot_confusion_matrix,
-                                     print_report, report_to_markdown)
+
 
 def model_choice(choice: str = "MLP"):
     if choice == "MLP":

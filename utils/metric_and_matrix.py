@@ -1,10 +1,11 @@
-import torch
-import torch.nn as nn
 import matplotlib
+import torch
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from tqdm import tqdm
 from matplotlib.ticker import MaxNLocator
+from tqdm import tqdm
+
 
 def plot_loss(train_losses, val_losses=None, title="Courbe de loss",
               save_path=None, show=True):

@@ -1,5 +1,6 @@
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional, Union
+from typing import Optional
 
 import torch
 
@@ -9,7 +10,7 @@ EXPORT_TYPES = ("default", "txt", "full")
 EXTENSIONS = {"default": ".pt", "txt": ".txt"}
 
 
-def resolve_formats(export: Union[str, Iterable[str], None]) -> set[str]:
+def resolve_formats(export: str | Iterable[str] | None) -> set[str]:
     """Transforme la valeur EXPORT de la config en ensemble de formats concrets.
 
     Accepte "default", "txt", "full" ou une liste (ex. ["default", "txt"]).

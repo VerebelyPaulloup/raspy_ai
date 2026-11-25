@@ -1,10 +1,11 @@
-import torch
-import torch.nn as nn
-from tqdm import tqdm
-from typing import Dict, Optional
 from pathlib import Path
 
+import torch
+from torch import nn
+from tqdm import tqdm
+
 from utils.metric_and_matrix import plot_accuracy, plot_loss
+
 
 def train_one_epoch(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer,
                     loader: torch.utils.data.DataLoader, device, desc: str = "train"):
@@ -39,7 +40,7 @@ def eval_model(model: nn.Module, loss_fn, loader: torch.utils.data.DataLoader, d
 def training_loop(model: nn.Module, loss_fn, optimizer: torch.optim.Optimizer, n_epochs: int,
                   train_loader: torch.utils.data.DataLoader,
                   val_loader: torch.utils.data.DataLoader, device:str="cpu",
-                  plot_path:Optional[str]=None, show_plot:bool=False, save_path:Optional[str]= None):
+                  plot_path:str | None=None, show_plot:bool=False, save_path:str | None= None):
 
     model.to(device)
     if save_path:
