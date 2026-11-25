@@ -1,11 +1,8 @@
 [project]
 name = "raspai"
-version = "0.1.0"
+version = "1.4.3a1"
 description = "Rasberry Ai model pipeline"
 readme = "README.md"
-authors = [
-    { name = "VerebelyPaulloup", email = "verebelyi.polo@gmail.com" }
-]
 requires-python = ">=3.13"
 dependencies = [
     "albumentations>=2.0.8",

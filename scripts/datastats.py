@@ -6,12 +6,12 @@ Fichiers attendus dans un dossier, préfixés par le split :
 (.gz accepté ; le nom exact peut varier tant qu'il contient le split, "images" et "labels")
 
 Stats :
-    uv run scripts/idx_dataset.py --dir RaspAi/dataset/MNIST/raw              # split train
-    uv run scripts/idx_dataset.py --dir ~/datasets/perso --split t10k
-    uv run scripts/idx_dataset.py --dir ~/datasets/perso --classes ok,defaut,vide
+    uv run scripts/datastats.py --dir datasets/MNIST/raw                 # split train
+    uv run scripts/datastats.py --dir ~/datasets/perso --split t10k
+    uv run scripts/datastats.py --dir ~/datasets/perso --classes ok,defaut,vide
 
 Entraînement :
-    from idx_dataset import IdxDataset
+    from scripts.datastats import IdxDataset
     ds = IdxDataset("~/datasets/perso", split="train",
                     transform=transforms.Compose([transforms.ToTensor(),
                                                   transforms.Normalize((m,), (s,))]))
@@ -27,7 +27,6 @@ from pathlib import Path
 import numpy as np
 
 
-# --------------------------------------------------------------------------- lecture IDX
 def load_idx(path: str | Path) -> np.ndarray:
     path = Path(path).expanduser()
     opener = gzip.open if path.suffix == ".gz" else open
@@ -49,7 +48,7 @@ def find_pair(directory: str | Path, split: str) -> tuple[Path, Path]:
     def pick(kind):
         hits = sorted(p for p in d.iterdir()
                       if p.name.startswith(split) and kind in p.name and "ubyte" in p.name)
-        hits.sort(key=lambda p: p.suffix == ".gz")  # préfère la version décompressée
+        hits.sort(key=lambda p: p.suffix == ".gz")
         if not hits:
             raise FileNotFoundError(f"aucun fichier '{split}*{kind}*ubyte' dans {d}")
         return hits[0]
@@ -64,7 +63,6 @@ def load_split(directory, split="train") -> tuple[np.ndarray, np.ndarray]:
     return x, y
 
 
-# --------------------------------------------------------------------------- Dataset PyTorch
 try:
     import torch
     from torch.utils.data import Dataset
@@ -75,7 +73,7 @@ try:
         def __init__(self, directory, split="train", transform=None, target_transform=None,
                      classes: list[str] | None = None):
             x, y = load_split(directory, split)
-            self.data = torch.from_numpy(x.copy())          # (N,H,W) ou (N,H,W,C) uint8
+            self.data = torch.from_numpy(x.copy())
             self.targets = torch.from_numpy(y.astype(np.int64))
             n = int(self.targets.max()) + 1
             self.classes = classes or [str(i) for i in range(n)]
@@ -100,7 +98,7 @@ except ImportError:
 
 def compute_stats(x: np.ndarray, y: np.ndarray, num_classes: int | None = None) -> dict:
     if x.ndim == 3:
-        x = x[..., None]                                    # (N,H,W,1)
+        x = x[..., None]
     N, H, W, C = x.shape
     k = num_classes or int(y.max()) + 1
 
@@ -112,7 +110,7 @@ def compute_stats(x: np.ndarray, y: np.ndarray, num_classes: int | None = None) 
     hist = np.stack([np.bincount(flat[..., c].ravel(), minlength=256) for c in range(C)])
     levels = np.arange(256) / 255.0
     total = hist.sum(axis=1)
-    mean = (hist * levels).sum(axis=1) / total             # exact, via l'histogramme
+    mean = (hist * levels).sum(axis=1) / total
     std = np.sqrt((hist * (levels - mean[:, None]) ** 2).sum(axis=1) / total)
 
     per_class_mean = np.array([flat[y == c].mean() / 255 if present[c] else np.nan for c in range(k)])

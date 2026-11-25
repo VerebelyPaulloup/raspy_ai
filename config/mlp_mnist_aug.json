@@ -1,0 +1,16 @@
+{
+  "MODEL_TYPE": "MLP",
+  "DATASET": "mnist",
+  "N_EPOCH": 5,
+  "BATCH": 16,
+  "LR": 0.0003,
+  "PATH": "models",
+  "WARMUP_EPOCH": "",
+  "EXPORT": [
+    "default",
+    "txt"
+  ],
+  "AUGMENT": true,
+  "CLASS_WEIGHTS": false,
+  "NUM_WORKERS": 4
+}

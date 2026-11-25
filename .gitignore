@@ -7,6 +7,10 @@ wheels/
 *.egg-info
 
 # Virtual environments
+.ruff*
+.radon*
 .venv
 models/*
 !models/.gitkeep
+datasets/MNIST/
+datasets/dataset_augmented/

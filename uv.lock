@@ -1121,7 +1121,7 @@ wheels = [
 
 [[package]]
 name = "raspai"
-version = "0.1.0"
+version = "1.4.3a1"
 source = { virtual = "." }
 dependencies = [
     { name = "albumentations" },

@@ -1,9 +1,0 @@
-{
-  "MODEL_TYPE":"MLP",
-  "DATASET":"",
-  "N_EPOCH":0,
-  "BATCH":16,
-  "LR":0.0003,
-  "PATH":"",
-  "WARMUP_EPOCH":""
-}

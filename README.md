@@ -1,6 +1,6 @@
 # RaspAi
 
-Pipeline d'entraînement d'un modèle de vision (PyTorch) destiné à tourner sur Raspberry Pi, avec export ONNX.
+Pipeline d'entraînement d'un modèle de vision (PyTorch) destiné à tourner sur Raspberry Pi, avec export des poids (`.pt` / `.txt`) pour l'inférence en C.
 Le jeu de données de départ est **MNIST**.
 
 ## Prérequis
@@ -12,52 +12,72 @@ Le jeu de données de départ est **MNIST**.
 
 ```bash
 uv sync
-./docker/setup_project.sh # dossiers + dataset MNIST
-make                      # compile l'inférence C -> build/inference
+./scripts/setup_project.sh # dossiers + MNIST + dataset augmenté
 ```
 
-Le script `docker/setup_project.sh` (curl et gunzip):
+Le script `scripts/setup_project.sh` (curl, gunzip et unzip) :
 
-1. crée les dossiers ignorés par git (`dataset/`, `models/`) ;
-2. télécharge MNIST (train + test) dans `dataset/MNIST/raw/` — le format attendu par `torchvision.datasets.MNIST(root="dataset")`, donc pas de re-téléchargement côté Python.
+1. crée les dossiers ignorés par git (`datasets/MNIST/`, `models/checkpoints|export|logs/`) ;
+2. télécharge MNIST (train + test) dans `datasets/MNIST/raw/` — le format attendu par `torchvision.datasets.MNIST(root="datasets")`, donc pas de re-téléchargement côté Python ;
+3. décompresse `datasets/dataset_augmented.zip` dans `datasets/dataset_augmented/`.
 
 Option `--no-download` pour ne créer que les dossiers.
+
+## Entraînement
+
+```bash
+uv run main.py -c config/config_mlp.json   # MLP sur MNIST
+uv run main.py -c config/config_cnn.json   # CNN sur le dataset augmenté
+```
+
+Clés de config :
+
+| Clé | Valeurs |
+|---|---|
+| `MODEL_TYPE` | `MLP` \| `CNN` |
+| `DATASET` | `mnist` \| `augmented` \| dossier contenant `train/` et `test/` (ImageFolder) |
+| `N_EPOCH`, `BATCH`, `LR`, `NUM_WORKERS` | hyperparamètres |
+| `CLASS_WEIGHTS` | `true` pour pondérer la loss par les poids de classes |
+| `PATH` | dossier de sortie (défaut `models`) |
+| `EXPORT` | `default` (.pt), `txt`, ou une liste de ces formats |
+
+Sorties (`<modele>` = `mlp` ou `cnn`) : `PATH/checkpoints/<modele>/{best,last}_epoch.pt`, `PATH/logs/<modele>_loss.png`, `PATH/export/<modele>.{pt,txt}`.
+Le `.txt` (pour `inference_c/`) commence par `norm <C> <mean...> <std...>`, puis pour chaque tenseur une ligne
+`<nom> <ndim> <dims...>` suivie des valeurs aplaties (row-major).
 
 ## Arborescence
 
 ```
 RaspAi/
-├── docker/
-│   ├── Dockerfile               # image d'entraînement + build C
-│   └── setup_project.sh         # création des dossiers + téléchargement MNIST
-├── training/                    # entraînement PyTorch (MLP + CNN) et export des poids
+├── main.py                      # point d'entrée : uv run main.py -c config/<cfg>.json
+├── config/
+│   ├── config_mlp.json          # MLP sur MNIST
+│   └── config_cnn.json          # CNN sur le dataset augmenté
+├── scripts/
+│   ├── setup_project.sh         # dossiers + MNIST + extraction du dataset augmenté
+│   └── datastats.py             # statistiques sur le dataset
+├── training/
 │   ├── train_test.py            # boucle d'entraînement / test
-│   └── raspai_model/
-│       ├── Model.py             # architecture du réseau
-│       ├── Loss.py              # fonction de perte
-│       └── eval.py              # évaluation
-├── models/                      # (gitignore) modèles entraînés et poids exportés
-│   ├── checkpoints/             # poids .pt
-│   ├── onnx/                    # modèles exportés pour le Raspberry
-│   └── logs/                    # métriques, matrices de confusion
-├── inference_c/                 # inférence en C
-│   ├── neural_network.c/.h
-│   └── main.c
-├── utils/                       # fonctions utilitaires
-│   ├── DataLoader.py            # chargement / prétraitement
-│   └── confusion_matrix.py      # matrice de confusion
-├── dataset/                     # (gitignore) données MNIST
-├── Makefile                     # compilation du code C
+│   └── export_methods.py        # export des poids (.pt / .txt)
+├── utils/
+│   ├── MLP.py                   # architecture MLP
+│   ├── CNN.py                   # architecture CNN
+│   ├── DataLoader.py            # chargement du dataset augmenté (ImageFolder)
+│   └── metric_and_matrix.py     # matrice de confusion + métriques
+├── datasets/
+│   ├── dataset_augmented.zip    # dataset augmenté (versionné)
+│   ├── dataset_augmented/       # (gitignore) extrait par setup_project.sh
+│   └── MNIST/                   # (gitignore) téléchargé par setup_project.sh
+├── models/                      # (gitignore) modèles entraînés
+│   ├── checkpoints/<modele>/    # poids .pt (best / last)
+│   ├── export/                  # modèles exportés pour le Raspberry
+│   └── logs/                    # courbes de loss
+├── inference_c/                 # inférence en C (à venir)
+├── Makefile                     # compilation du code C (à venir)
+├── pyproject.toml / uv.lock
 └── README.md
 ```
 
 ## Dépendances principales
 
 `torch`, `torchvision`, `onnx`, `numpy`, `opencv-python`, `albumentations`.
-
-## Docker
-
-```bash
-docker build -f docker/Dockerfile -t raspai .
-docker run -it raspai
-```

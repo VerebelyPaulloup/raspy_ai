@@ -1,15 +1,25 @@
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-
 
 class CNN(nn.Module):
     def __init__(self) -> None:
         super().__init__()
-        self.conv1 = nn.Conv2d(in_channels=28,out_channels=28,kernel_size=5,stride=1,padding=0)
-        self.fc1 = nn.ReLU()
-        self.m_pool = nn.MaxPool2d(kernel_size=2,stride=2)
-        self.conv2 = nn.Conv2d(in_channels=28,out_channels=28,kernel_size=5,stride=1,padding=0)
-        self.fc2 = nn.ReLU()
-        self.conv3 = nn.Conv2d(in_channels=28,out_channels=28,kernel_size=5,stride=1,padding=0)
-        self.fc3 = nn.ReLU()
+        self.features = nn.Sequential(
+            nn.Conv2d(1, 6, kernel_size=5, padding=2),
+            nn.ReLU(),
+            nn.MaxPool2d(2),
+            nn.Conv2d(6, 16, kernel_size=5),
+            nn.ReLU(),
+            nn.MaxPool2d(2),
+        )
+        self.classifier = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(16 * 5 * 5, 120),
+            nn.ReLU(),
+            nn.Linear(120, 84),
+            nn.ReLU(),
+            nn.Linear(84,10)
+        )
+
+    def forward(self, x):
+        return self.classifier(self.features(x))
