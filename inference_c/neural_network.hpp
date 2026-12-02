@@ -18,6 +18,16 @@ namespace Inference
     /// @brief Size and stride of the max pooling done after each convolution (MaxPool2d(2, 2))
     constexpr std::size_t kPoolSize = 2;
 
+    /// @brief Padding of each convolution, not stored in the model file (see utils/CNN.py)
+    constexpr std::size_t kConvPadding[] = {2, 0};
+    constexpr std::size_t kConvCount = sizeof(kConvPadding) / sizeof(kConvPadding[0]);
+
+    /// @brief Number of output classes (digits 0-9)
+    constexpr std::size_t kClassCount = 10;
+
+    /// @brief Feature maps, indexed [channel][row][column]
+    using Image3D = std::vector<std::vector<std::vector<float>>>;
+
     /// @brief Types of available neural network models
     enum ModelType
     {
@@ -32,6 +42,22 @@ namespace Inference
         float avg = 0.f;
         float stdVariation = 1.f;
     };
+    /// @brief ReLU activation, applied in place
+    struct ReLu
+    {
+        static void apply(std::vector<float> &x)
+        {
+            for (float &v : x)
+                v = std::max(v, 0.0f);
+        }
+
+        static void apply(Image3D &x)
+        {
+            for (auto &channel : x)
+                for (auto &row : channel)
+                    apply(row);
+        }
+    };
 
     struct DenseLayer
     {
@@ -39,18 +65,14 @@ namespace Inference
         std::vector<float> weight, bias;
     };
 
-    /// @brief Convolution layer, weight shape = [outC][inC][kernel][kernel] (PyTorch order)
-    struct ConvLayer
+    /// @brief 2D convolution with stride 1 (cross-correlation, like PyTorch)
+    /// weight shape = [outC][inC][kernel][kernel] (PyTorch order)
+    struct Conv2d
     {
-        std::size_t inC, outC, kernel, stride, pad;
+        std::size_t inC = 0, outC = 0, kernel = 0, pad = 0;
         std::vector<float> weight, bias;
-    };
 
-    /// @brief Size of a feature map (channels x height x width)
-    struct Shape
-    {
-        std::size_t c, h, w;
-        std::size_t size() const { return c * h * w; }
+        Image3D forward(const Image3D &input) const;
     };
 
     /// @brief Singleton class representing a Neural Network for inference
@@ -109,19 +131,19 @@ namespace Inference
         /// @brief Check that the loaded layers are consistent (sizes, biases, model type)
         bool checkModel() const;
 
-        /// @brief Shape of the data after all conv + pool layers (input of the first dense layer)
-        Shape convOutputShape() const;
+        /// @brief Max pooling (MaxPool2d(2))
+        static Image3D maxPool(const Image3D &input);
 
-        /// @brief Convolution + ReLU, then max pooling
-        static std::vector<float> convReluPool(const ConvLayer &layer, const std::vector<float> &x, Shape &shape);
+        /// @brief Put the feature maps in a flat vector (channel, row, column order)
+        static std::vector<float> flatten(const Image3D &input);
 
-        /// @brief Fully connected layer, with ReLU if requested
-        static std::vector<float> dense(const DenseLayer &layer, const std::vector<float> &x, bool relu);
+        /// @brief Fully connected layer
+        static std::vector<float> dense(const DenseLayer &layer, const std::vector<float> &x);
 
         ModelType E_modelType = ModelType::UNKNOWN;
         Normalization norm;
         std::vector<DenseLayer> denseLayers;
-        std::vector<ConvLayer> convLayers;
+        std::vector<Conv2d> convLayers;
     };
 
 } // namespace Inference

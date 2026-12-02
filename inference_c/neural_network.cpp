@@ -2,11 +2,159 @@
 
 namespace Inference
 {
+    Image3D Conv2d::forward(const Image3D &input) const{
+        const int height = input[0].size();
+        const int width = input[0][0].size();
+        const int k = kernel;
+        const int p = pad;
+        const int outHeight = height + 2*p-k+1;
+        const int outWidth = width + 2*p-k+1;
+
+        Image3D result(outC,std::vector<std::vector<float>>(outHeight,std::vector<float>(outWidth)));
+
+        for (int o=0;o< (int)outC;o++){
+            for (int i=0; i < outHeight;i++){
+                for (int j=0;j < outWidth;j++){
+                    float sum = bias[o];
+                    for (int c=0;c< (int)inC;c++){
+                        for (int ki=0;ki<k;ki++){
+                            for (int kj=0;kj<k;kj++){
+                                int y = i +ki -p;
+                                int x =j +kj -p;
+                                if (y >= 0 && y < height && x >=0 && x < width){
+                                    sum += weight[((o*inC + c)*k+ki)*k+kj]* input[c][y][x];
+                                }
+                            }
+                        }
+                    }
+                    result[o][i][j] = sum;
+                }
+            }
+        }
+        return result;
+    }
+
     /// @brief Check if a string ends with a given suffix
     bool endsWith(const std::string &str, const std::string &suffix)
     {
         return str.size() >= suffix.size() &&
                str.compare(str.size() - suffix.size(), suffix.size(), suffix) == 0;
+    }
+
+    Image3D NeuralNetwork::maxPool(const Image3D &input)
+    {
+        const std::size_t outHeight = input[0].size() / kPoolSize;
+        const std::size_t outWidth = input[0][0].size() / kPoolSize;
+
+        Image3D result(input.size(), std::vector<std::vector<float>>(outHeight, std::vector<float>(outWidth)));
+
+        for (std::size_t c = 0; c < input.size(); c++)
+        {
+            for (std::size_t i = 0; i < outHeight; i++)
+            {
+                for (std::size_t j = 0; j < outWidth; j++)
+                {
+                    float best = input[c][i * kPoolSize][j * kPoolSize];
+
+                    for (std::size_t pi = 0; pi < kPoolSize; pi++)
+                    {
+                        for (std::size_t pj = 0; pj < kPoolSize; pj++)
+                        {
+                            best = std::max(best, input[c][i * kPoolSize + pi][j * kPoolSize + pj]);
+                        }
+                    }
+
+                    result[c][i][j] = best;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    std::vector<float> NeuralNetwork::flatten(const Image3D &input)
+    {
+        std::vector<float> result;
+
+        for (const auto &channel : input)
+        {
+            for (const auto &row : channel)
+            {
+                result.insert(result.end(), row.begin(), row.end());
+            }
+        }
+
+        return result;
+    }
+
+    std::vector<float> NeuralNetwork::dense(const DenseLayer &layer, const std::vector<float> &x)
+    {
+        std::vector<float> y(layer.out);
+
+        // y[o] = bias[o] + sum(W[o][i] * x[i])
+        for (std::size_t o = 0; o < layer.out; ++o)
+        {
+            float sum = layer.bias[o];
+            for (std::size_t i = 0; i < layer.in; ++i)
+            {
+                sum += layer.weight[o * layer.in + i] * x[i];
+            }
+            y[o] = sum;
+        }
+
+        return y;
+    }
+
+    bool NeuralNetwork::checkModel() const
+    {
+        if (denseLayers.empty())
+        {
+            std::cerr << "No layer loaded\n";
+            return false;
+        }
+
+        const std::size_t expectedConv = E_modelType == ModelType::CNN ? kConvCount : 0;
+        if (convLayers.size() != expectedConv)
+        {
+            std::cerr << "Expected " << expectedConv << " convolutions, got " << convLayers.size() << '\n';
+            return false;
+        }
+
+        // Follow the size of the data through the convolutions
+        std::size_t channels = 1;
+        std::size_t height = kImageHeight;
+        std::size_t width = kImageWidth;
+        for (const Conv2d &conv : convLayers)
+        {
+            if (conv.inC != channels || conv.bias.size() != conv.outC || conv.kernel == 0 ||
+                conv.kernel > height + 2 * conv.pad || conv.kernel > width + 2 * conv.pad)
+            {
+                std::cerr << "Invalid convolution layer\n";
+                return false;
+            }
+            channels = conv.outC;
+            height = (height + 2 * conv.pad - conv.kernel + 1) / kPoolSize;
+            width = (width + 2 * conv.pad - conv.kernel + 1) / kPoolSize;
+        }
+
+        std::size_t size = channels * height * width;
+        for (const DenseLayer &layer : denseLayers)
+        {
+            if (layer.in != size || layer.bias.size() != layer.out)
+            {
+                std::cerr << "Invalid dense layer\n";
+                return false;
+            }
+            size = layer.out;
+        }
+
+        if (size != kClassCount)
+        {
+            std::cerr << "Output size must be " << kClassCount << '\n';
+            return false;
+        }
+
+        return true;
     }
 
     // TODO: Fonctionne sur Rpi, mais pas sur windows car utilise POSIX
@@ -51,6 +199,7 @@ namespace Inference
         convLayers.clear();
 
         std::string name;
+        bool lastIsConv = false;
         while (ifs >> name)
         {
             if (name == "norm")
@@ -99,35 +248,55 @@ namespace Inference
             // Get all the weight
             if (endsWith(name, ".weight"))
             {
-                if (nbDims != 2)
+                // 4 dimensions: convolution, 2 dimensions: dense
+                if (nbDims == 4 && dims[2] == dims[3] && convLayers.size() < kConvCount && denseLayers.empty())
+                {
+                    Conv2d conv;
+                    conv.outC = dims[0];
+                    conv.inC = dims[1];
+                    conv.kernel = dims[2];
+                    conv.pad = kConvPadding[convLayers.size()];
+                    conv.weight = std::move(values);
+                    convLayers.push_back(std::move(conv));
+                    lastIsConv = true;
+                }
+                else if (nbDims == 2)
+                {
+                    DenseLayer layer;
+                    layer.out = dims[0];
+                    layer.in = dims[1];
+                    layer.weight = std::move(values);
+                    denseLayers.push_back(std::move(layer));
+                    lastIsConv = false;
+                }
+                else
                 {
                     std::cerr << "Unsupported weight shape for " << name << '\n';
                     return false;
                 }
-
-                DenseLayer layer;
-                layer.out = dims[0];
-                layer.in = dims[1];
-
-                if (!denseLayers.empty() && denseLayers.back().out != layer.in)
-                {
-                    std::cerr << "Dimension mismatch at " << name << '\n';
-                    return false;
-                }
-
-                layer.weight = std::move(values);
-                denseLayers.push_back(std::move(layer));
-            }   
-            // Get all the bias
+            }
+            // Get all the bias, it belongs to the last layer read
             else if (endsWith(name, ".bias"))
             {
-                if (denseLayers.empty() || !denseLayers.back().bias.empty() ||
-                    nbDims != 1 || dims[0] != denseLayers.back().out)
+                std::vector<float> *bias = nullptr;
+                std::size_t expected = 0;
+                if (lastIsConv && !convLayers.empty())
+                {
+                    bias = &convLayers.back().bias;
+                    expected = convLayers.back().outC;
+                }
+                else if (!denseLayers.empty())
+                {
+                    bias = &denseLayers.back().bias;
+                    expected = denseLayers.back().out;
+                }
+
+                if (bias == nullptr || !bias->empty() || nbDims != 1 || dims[0] != expected)
                 {
                     std::cerr << "Unexpected bias " << name << '\n';
                     return false;
                 }
-                denseLayers.back().bias = std::move(values);
+                *bias = std::move(values);
             }
             else
             {
@@ -136,26 +305,7 @@ namespace Inference
             }
         }
 
-        if (denseLayers.empty())
-        {
-            std::cerr << "No layer loaded\n";
-            return false;
-        }
-        if (denseLayers.front().in != kImageSize)
-        {
-            std::cerr << "First layer input must be " << kImageSize << '\n';
-            return false;
-        }
-        for (const DenseLayer &layer : denseLayers)
-        {
-            if (layer.bias.size() != layer.out)
-            {
-                std::cerr << "Missing bias for a layer\n";
-                return false;
-            }
-        }
-
-        return true;
+        return checkModel();
     }
 
     std::vector<float> NeuralNetwork::forwardPropagation(const std::vector<float> &image)
@@ -172,31 +322,36 @@ namespace Inference
             x[i] = (image[i] / 255.0f - norm.avg) / norm.stdVariation;
         }
 
-        // Go through each dense layer
-        for (std::size_t l = 0; l < denseLayers.size(); ++l)
+        // CNN only: convolution, ReLU and max pooling (CNN.features)
+        if (E_modelType == ModelType::CNN)
         {
-            const DenseLayer &layer = denseLayers[l];
-            std::vector<float> y(layer.out);
-
-            // y[o] = bias[o] + sum(W[o][i] * x[i])
-            for (std::size_t o = 0; o < layer.out; ++o)
+            Image3D maps(1, std::vector<std::vector<float>>(kImageHeight));
+            for (std::size_t i = 0; i < kImageHeight; ++i)
             {
-                float sum = layer.bias[o];
-                for (std::size_t i = 0; i < layer.in; ++i)
-                {
-                    sum += layer.weight[o * layer.in + i] * x[i];
-                }
-
-                // relu on every layer except the last one
-                if (l < denseLayers.size() - 1 && sum < 0.0f)
-                {
-                    sum = 0.0f;
-                }
-
-                y[o] = sum;
+                const auto row = x.begin() + i * kImageWidth;
+                maps[0][i].assign(row, row + kImageWidth);
             }
 
-            x = std::move(y);
+            for (const Conv2d &conv : convLayers)
+            {
+                maps = conv.forward(maps);
+                ReLu::apply(maps);
+                maps = maxPool(maps);
+            }
+
+            x = flatten(maps);
+        }
+
+        // Go through each dense layer (CNN.classifier or MLP)
+        for (std::size_t l = 0; l < denseLayers.size(); ++l)
+        {
+            x = dense(denseLayers[l], x);
+
+            // relu on every layer except the last one
+            if (l + 1 < denseLayers.size())
+            {
+                ReLu::apply(x);
+            }
         }
 
         return x;
@@ -245,10 +400,10 @@ namespace Inference
 
         for (std::size_t l = 0; l < convLayers.size(); ++l)
         {
-            const ConvLayer &layer = convLayers[l];
+            const Conv2d &layer = convLayers[l];
 
             std::cout << "Conv " << l << " : " << layer.inC << " -> " << layer.outC
-                      << " (stride=" << layer.stride << ", pad=" << layer.pad << ")\n"
+                      << " (kernel=" << layer.kernel << ", pad=" << layer.pad << ") + ReLU + MaxPool\n"
                       << "    weight[" << layer.weight.size() << "] ";
 
             printStats(layer.weight);
