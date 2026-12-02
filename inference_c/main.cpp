@@ -4,6 +4,7 @@
 #include <atomic>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include "neural_network.hpp"
 
 #ifndef MODEL_PATH
@@ -127,6 +128,14 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    // Local window only if a screen is available
+    const bool showLocal = std::getenv("DISPLAY") || std::getenv("WAYLAND_DISPLAY");
+    const std::string windowName = "RPi Cam";
+    if (showLocal)
+        cv::namedWindow(windowName, cv::WINDOW_NORMAL);
+    else
+        std::cout << "No screen: TCP stream only (port 8554)\n";
+
     cv::Rect roi(460, 180, 360, 360);
     cv::Mat frame;
 
@@ -145,7 +154,17 @@ int main(int argc, char **argv)
         cv::putText(frame, label, cv::Point(roi.x, roi.y - 15),
                     cv::FONT_HERSHEY_SIMPLEX, 1.5, cv::Scalar(0, 255, 0), 3);
         writer.write(frame);
-    }
 
+        if (showLocal)
+        {
+            cv::imshow(windowName, frame);
+            // waitKey refreshes the window; 'q' or Esc quits
+            const int key = cv::waitKey(1) & 0xFF;
+            if (key == 'q' || key == 27)
+                running = false;
+        }
+    }
+    if (showLocal)
+        cv::destroyAllWindows();
     return 0;
 }

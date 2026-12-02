@@ -3,8 +3,7 @@ Lancer
 ```bash
 pkill rpicam-vid
 ./build_tool.sh || exit 1
-rpicam-vid -t 0 --codec yuv420 --width 128 --height 128 --framerate 30 \
-  --roi 0.359,0.25,0.281,0.5 --listen --nopreview -o tcp://0.0.0.0:5000 &
+rpicam-vid -t 0 --width 1280 --height 720 --framerate 30 --codec h264 --inline --listen --nopreview -o tcp://0.0.0.0:5000 &
 sleep 2
 ./inference
 ```
