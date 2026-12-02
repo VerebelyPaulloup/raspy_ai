@@ -3,3 +3,4 @@ opencv_install/
 *.o
 inference
 .cmake_venv/
+.build_flags
