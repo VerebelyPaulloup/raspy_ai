@@ -2,68 +2,90 @@
 #include <iostream>
 #include <csignal>
 #include <atomic>
+#include <algorithm>
 #include <cstdio>
 #include "neural_network.hpp"
-
-extern "C"
-{
-#include "Bmp2Matrix.h"
-#include "TraitementImage.h"
-    void MasqueBitmap(BMP *pBitmap, unsigned char val); // définie dans TraitementImage.c mais absente du .h
-}
 
 #ifndef MODEL_PATH
 #define MODEL_PATH "../models/CNN_augmented_20261123_110212/best_epoch.txt"
 #endif
 
-constexpr int kPhotoSize = 64;        // comme tailleLargeurPhoto dans Traitement/main.c
-constexpr unsigned char kSeuil = 128; // 230 dans Traitement/main.c, à ajuster selon la lumière
-
 std::atomic<bool> running(true);
 void sigHandler(int) { running = false; }
 
-/// @brief ROI caméra -> BMP -> RognerBitmapMax + MasqueBitmap -> 28x28
-/// @return 784 pixels, vide si aucun chiffre
 static std::vector<float> preprocess(const cv::Mat &roi)
 {
-    cv::Mat small;
-    cv::resize(roi, small, cv::Size(kPhotoSize, kPhotoSize), 0, 0, cv::INTER_AREA);
+    cv::Mat gray, bg, grayF, bgF, flat;
+    cv::cvtColor(roi, gray, cv::COLOR_BGR2GRAY);
+    const int k = (std::max(std::min(gray.rows, gray.cols), 31) / 2) | 1;
+    cv::GaussianBlur(gray, bg, cv::Size(k, k), 0);
+    gray.convertTo(grayF, CV_32F);
+    bg.convertTo(bgF, CV_32F, 1.0, 1.0);
+    cv::divide(grayF, bgF, flat, 200.0);
+    flat.convertTo(flat, CV_8U);
+    cv::GaussianBlur(flat, flat, cv::Size(3, 3), 0);
 
-    BMP bmp{};
-    bmp.infoHeader.largeur = kPhotoSize;
-    bmp.infoHeader.hauteur = kPhotoSize;
-    AllouerBMP(&bmp);
+    cv::Mat mask;
+    cv::threshold(flat, mask, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
+    if (cv::mean(mask)[0] > 127)
+        cv::bitwise_not(mask, mask);
 
-    for (int i = 0; i < kPhotoSize; ++i)
-        for (int j = 0; j < kPhotoSize; ++j)
-        {
-            cv::Vec3b p = small.at<cv::Vec3b>(i, j);
-            bmp.mPixels[i][j].bleu = 255 - p[0];
-            bmp.mPixels[i][j].vert = 255 - p[1];
-            bmp.mPixels[i][j].rouge = 255 - p[2];
-        }
-
-    ConvertRGB2Gray(&bmp);
-    RognerBitmapMax(&bmp, kSeuil);
-    MasqueBitmap(&bmp, kSeuil);
-
-    std::vector<float> image;
-    int h = bmp.infoHeader.hauteur, w = bmp.infoHeader.largeur;
-    if (h > 0 && w > 0)
+    cv::Mat labels, stats, centroids;
+    const int n = cv::connectedComponentsWithStats(mask, labels, stats, centroids);
+    cv::Mat clean = cv::Mat::zeros(mask.size(), CV_8U);
+    const double minArea = 0.004 * mask.total();
+    for (int i = 1; i < n; ++i)
     {
-        cv::Mat gray(h, w, CV_8UC1);
-        for (int i = 0; i < h; ++i)
-            for (int j = 0; j < w; ++j)
-                gray.at<uchar>(i, j) = bmp.mPixelsGray[i][j];
+        const int x = stats.at<int>(i, cv::CC_STAT_LEFT);
+        const int y = stats.at<int>(i, cv::CC_STAT_TOP);
+        const int w = stats.at<int>(i, cv::CC_STAT_WIDTH);
+        const int h = stats.at<int>(i, cv::CC_STAT_HEIGHT);
+        const int area = stats.at<int>(i, cv::CC_STAT_AREA);
+        const bool touches = x == 0 || y == 0 || x + w >= mask.cols || y + h >= mask.rows;
+        if (area >= minArea && !touches)
+            clean.setTo(255, labels == i);
+    }
+    if (cv::countNonZero(clean) == 0)
+        return {};
 
-        cv::Mat digit;
-        cv::resize(gray, digit, cv::Size(Inference::kImageWidth, Inference::kImageHeight));
-        if (cv::countNonZero(digit) > 0)
-            image.assign(digit.begin<uchar>(), digit.end<uchar>());
+    cv::Mat digit = clean(cv::boundingRect(clean)).clone();
+    const int side = std::max(digit.rows, digit.cols);
+    if (side < 0.25 * std::min(mask.rows, mask.cols))
+        return {};
+
+    std::vector<std::vector<cv::Point>> contours;
+    cv::findContours(digit.clone(), contours, cv::RETR_LIST, cv::CHAIN_APPROX_NONE);
+    double perim = 0.0;
+    for (const auto &c : contours)
+        perim += cv::arcLength(c, true);
+    const double stroke = 2.0 * cv::countNonZero(digit) / std::max(perim, 1.0);
+    const int extra = cvRound(0.11 * side - stroke);
+    if (extra >= 1)
+    {
+        const int e = std::min(extra, 12) | 1;
+        cv::dilate(digit, digit, cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(e, e)));
     }
 
-    DesallouerBMP(&bmp);
-    return image;
+    const double scale = 20.0 / side;
+    cv::resize(digit, digit,
+               cv::Size(std::max(1, cvRound(digit.cols * scale)),
+                        std::max(1, cvRound(digit.rows * scale))),
+               0, 0, cv::INTER_AREA);
+    cv::Mat canvas = cv::Mat::zeros(Inference::kImageHeight, Inference::kImageWidth, CV_8U);
+    digit.copyTo(canvas(cv::Rect((canvas.cols - digit.cols) / 2,
+                                 (canvas.rows - digit.rows) / 2,
+                                 digit.cols, digit.rows)));
+
+    const cv::Moments m = cv::moments(canvas);
+    if (m.m00 > 0)
+    {
+        const cv::Matx23f shift(1, 0, static_cast<float>(14 - m.m10 / m.m00),
+                                0, 1, static_cast<float>(14 - m.m01 / m.m00));
+        cv::warpAffine(canvas, canvas, shift, canvas.size());
+    }
+    cv::GaussianBlur(canvas, canvas, cv::Size(3, 3), 0);
+
+    return std::vector<float>(canvas.begin<uchar>(), canvas.end<uchar>());
 }
 
 int main(int argc, char **argv)
