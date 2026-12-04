@@ -4,3 +4,5 @@ opencv_install/
 inference
 .cmake_venv/
 .build_flags
+benchmark
+*.csv

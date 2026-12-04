@@ -85,8 +85,13 @@ $(OPENCV_STAMP): | $(CMAKE)
 run: $(TARGET)
 	./$(TARGET)
 
+# Benchmark on the MNIST test set, without camera or OpenCV (works on a PC)
+# ./benchmark <model.txt> [images] [labels] [predictions.csv]
+benchmark: benchmark.cpp neural_network.cpp neural_network.hpp
+	$(CXX) -std=c++17 $(OPT_FLAGS) $(NN_MATH_FLAGS) -Wall -Wextra -I. benchmark.cpp neural_network.cpp -o $@
+
 clean:
-	rm -f $(TARGET) $(OBJS) $(FLAGS_STAMP)
+	rm -f $(TARGET) benchmark $(OBJS) $(FLAGS_STAMP)
 
 # Remove opencv
 clean-opencv:
