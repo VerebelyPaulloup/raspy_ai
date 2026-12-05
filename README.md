@@ -1,83 +1,97 @@
 # RaspAi
 
-Pipeline d'entraînement d'un modèle de vision (PyTorch) destiné à tourner sur Raspberry Pi, avec export des poids (`.pt` / `.txt`) pour l'inférence en C.
-Le jeu de données de départ est **MNIST**.
+Reconnaissance de chiffres manuscrits sur Raspberry Pi : entraînement de modèles MLP et CNN avec PyTorch, export des poids, puis inférence en C++.
+
+## Fonctionnalités
+
+- Entraînement d'un MLP ou d'un CNN sur MNIST, un dataset augmenté ou un dataset personnel
+- Augmentation de données à la volée
+- Courbes d'apprentissage, matrices de confusion et rapport de métriques pour chaque run
+- Export des poids en `.pt` ou `.txt`
+- Inférence en C++ sur un flux vidéo, et test à la webcam sur PC
 
 ## Prérequis
 
-- Python ≥ 3.13
-- [uv](https://docs.astral.sh/uv/)
+- Python ≥ 3.13 et [uv](https://docs.astral.sh/uv/)
+- `curl`, `gunzip` et `unzip` pour le script d'installation
+- Pour l'inférence C++ : `g++`, `gcc`, `make`, `pkg-config`, OpenCV et GStreamer
 
 ## Installation
 
 ```bash
+git clone git@github.com:VerebelyPaulloup/raspy_ai.git
+cd raspy_ai
 uv sync
-./scripts/setup_project.sh # dossiers + MNIST + dataset augmenté
+./scripts/setup_project.sh   # dossiers, MNIST et dataset augmenté
 ```
 
-Le script `scripts/setup_project.sh` (curl, gunzip et unzip) :
+L'option `--no-download` crée uniquement les dossiers.
 
-1. crée les dossiers ignorés par git (`datasets/MNIST/`, `models/checkpoints|export|logs/`) ;
-2. télécharge MNIST (train + test) dans `datasets/MNIST/raw/` — le format attendu par `torchvision.datasets.MNIST(root="datasets")`, donc pas de re-téléchargement côté Python ;
-3. décompresse `datasets/dataset_augmented.zip` dans `datasets/dataset_augmented/`.
+## Utilisation
 
-Option `--no-download` pour ne créer que les dossiers.
-
-## Entraînement
+### Entraînement
 
 ```bash
-uv run main.py -c config/config_mlp.json   # MLP sur MNIST
-uv run main.py -c config/config_cnn.json   # CNN sur le dataset augmenté
+uv run main.py -c config/cnn_mnist_aug.json
 ```
 
-Clés de config :
+Chaque run enregistre ses poids, courbes et métriques dans `models/<run>/`. Voir le [guide de lancement](documentations/LANCER_UN_RUN.md).
+
+### Configuration
+
+Les fichiers sont nommés `config/<modele>_<dataset>_<aug|noaug>.json`.
 
 | Clé | Valeurs |
 |---|---|
 | `MODEL_TYPE` | `MLP` \| `CNN` |
-| `DATASET` | `mnist` \| `augmented` \| dossier contenant `train/` et `test/` (ImageFolder) |
+| `DATASET` | `mnist` \| `augmented` \| dossier contenant `train/` et `test/` |
 | `N_EPOCH`, `BATCH`, `LR`, `NUM_WORKERS` | hyperparamètres |
-| `CLASS_WEIGHTS` | `true` pour pondérer la loss par les poids de classes |
-| `PATH` | dossier de sortie (défaut `models`) |
-| `EXPORT` | `default` (.pt), `txt`, ou une liste de ces formats |
+| `AUGMENT` | `true` pour augmenter le jeu d'entraînement |
+| `CLASS_WEIGHTS` | `true` pour pondérer la loss par classe |
+| `PATH` | dossier des runs (défaut : `models`) |
+| `EXPORT` | `default` (`.pt`), `txt`, `full` (les deux) ou une liste |
 
-Sorties (`<modele>` = `mlp` ou `cnn`) : `PATH/checkpoints/<modele>/{best,last}_epoch.pt`, `PATH/logs/<modele>_loss.png`, `PATH/export/<modele>.{pt,txt}`.
-Le `.txt` (pour `inference_c/`) commence par `norm <C> <mean...> <std...>`, puis pour chaque tenseur une ligne
-`<nom> <ndim> <dims...>` suivie des valeurs aplaties (row-major).
+### Outils
 
-## Arborescence
-
-```
-RaspAi/
-├── main.py                      # point d'entrée : uv run main.py -c config/<cfg>.json
-├── config/
-│   ├── config_mlp.json          # MLP sur MNIST
-│   └── config_cnn.json          # CNN sur le dataset augmenté
-├── scripts/
-│   ├── setup_project.sh         # dossiers + MNIST + extraction du dataset augmenté
-│   └── datastats.py             # statistiques sur le dataset
-├── training/
-│   ├── train_test.py            # boucle d'entraînement / test
-│   └── export_methods.py        # export des poids (.pt / .txt)
-├── utils/
-│   ├── MLP.py                   # architecture MLP
-│   ├── CNN.py                   # architecture CNN
-│   ├── DataLoader.py            # chargement du dataset augmenté (ImageFolder)
-│   └── metric_and_matrix.py     # matrice de confusion + métriques
-├── datasets/
-│   ├── dataset_augmented.zip    # dataset augmenté (versionné)
-│   ├── dataset_augmented/       # (gitignore) extrait par setup_project.sh
-│   └── MNIST/                   # (gitignore) téléchargé par setup_project.sh
-├── models/                      # (gitignore) modèles entraînés
-│   ├── checkpoints/<modele>/    # poids .pt (best / last)
-│   ├── export/                  # modèles exportés pour le Raspberry
-│   └── logs/                    # courbes de loss
-├── inference_c/                 # inférence en C (à venir)
-├── Makefile                     # compilation du code C (à venir)
-├── pyproject.toml / uv.lock
-└── README.md
+```bash
+uv run scripts/datastats.py --dir datasets/MNIST/raw   # statistiques du dataset
+uv run scripts/test_augmentation.py                    # aperçu de l'augmentation
+uv run scripts/compare.py models/*/                    # comparaison des runs
+uv run scripts/inference_cam.py                        # test à la webcam
 ```
 
-## Dépendances principales
+### Inférence C++
 
-`torch`, `torchvision`, `onnx`, `numpy`, `opencv-python`, `albumentations`.
+```bash
+cd inference_c
+make
+./inference ../models/<run>/best_epoch.txt
+```
+
+Le modèle doit avoir été exporté au format `.txt`. Le programme lit un flux H.264 sur `127.0.0.1:5000` et diffuse la vidéo annotée sur le port `8554`.
+
+## Résultats
+
+Précision sur le jeu de test (5 époques, batch 16, learning rate 0,0003) :
+
+| Modèle | Paramètres | MNIST | Dataset augmenté |
+|---|---|---|---|
+| MLP | 109 386 | 97,68 % | 91,00 % |
+| CNN | 61 706 | 98,96 % | 95,50 % |
+
+Détails dans la [comparaison des runs](documentations/comparaison.md).
+
+## Structure du projet
+
+```
+.
+├── main.py           # point d'entrée de l'entraînement
+├── config/           # configurations des runs
+├── training/         # entraînement et export
+├── utils/            # modèles, données et métriques
+├── scripts/          # installation et outils
+├── inference_c/      # inférence C++
+├── datasets/         # données
+├── documentations/   # guides et comparaisons
+└── models/           # sorties des runs (ignoré par git)
+```
