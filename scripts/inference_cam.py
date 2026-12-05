@@ -76,7 +76,7 @@ class Loaded:
         self.layers = self._layers()
 
     def _layers(self) -> list[tuple[str, nn.Module]]:
-        """Liste ordonnée (nom, opération) couvrant tout le forward."""
+
         m = self.model
         if isinstance(m, MLP):
             return [("flatten", nn.Flatten()), ("fc1", m.fc1), ("relu1", nn.ReLU()),
@@ -91,7 +91,7 @@ class Loaded:
 
     @torch.no_grad()
     def trace(self, img28: np.ndarray) -> tuple[list[tuple[str, np.ndarray]], np.ndarray]:
-        """img28 : float [0,1] (28,28). Retourne (activations par couche, probabilités)."""
+
         x = torch.from_numpy((img28 - self.mean) / self.std).float()[None, None]
         acts = [("input", x[0].numpy())]
         for name, layer in self.layers:
@@ -127,7 +127,7 @@ def preprocess(roi_bgr: np.ndarray, invert: bool | None) -> tuple[np.ndarray | N
 
     digit = clean[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     h, w = digit.shape
-    if max(h, w) < 0.25 * min(mask.shape):  # trop petit : du bruit agrandi à 20 px, pas un chiffre
+    if max(h, w) < 0.25 * min(mask.shape):
         return None, clean
     cnts, _ = cv2.findContours(digit, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
     perim = sum(cv2.arcLength(c, True) for c in cnts)
@@ -149,7 +149,7 @@ def preprocess(roi_bgr: np.ndarray, invert: bool | None) -> tuple[np.ndarray | N
     if m["m00"] > 0:
         cx, cy = m["m10"] / m["m00"], m["m01"] / m["m00"]
         canvas = cv2.warpAffine(canvas, np.float32([[1, 0, 14 - cx], [0, 1, 14 - cy]]), (28, 28))
-    canvas = cv2.GaussianBlur(canvas, (3, 3), 0)  # bords adoucis comme MNIST
+    canvas = cv2.GaussianBlur(canvas, (3, 3), 0)
     return canvas.astype(np.float32) / 255.0, clean
 
 
@@ -166,7 +166,7 @@ def _heat(a: np.ndarray, lo=None, hi=None) -> np.ndarray:
 
 
 def _heat_grid(a: np.ndarray, cols: int, size: int) -> np.ndarray:
-    """Cartes (C,H,W) normalisées chacune sur son min/max, en une seule grille colorisée."""
+
     c, h, w = a.shape
     lo = a.min(axis=(1, 2), keepdims=True)
     hi = a.max(axis=(1, 2), keepdims=True)
@@ -182,7 +182,7 @@ def _heat_grid(a: np.ndarray, cols: int, size: int) -> np.ndarray:
 
 
 def _grid(cells: list[np.ndarray], cols: int, size: int) -> np.ndarray:
-    """Assemble des cellules BGR de même taille dans une grille de `cols` colonnes."""
+
     rows = math.ceil(len(cells) / cols)
     h, w = cells[0].shape[:2]
     canvas = np.zeros((rows * (h + 1), cols * (w + 1), 3), np.uint8)
@@ -212,11 +212,11 @@ def render_layers(acts, probs, cols=4) -> np.ndarray:
     for name, a in acts:
         panel = np.full((PANEL_H, PANEL_W, 3), 28, np.uint8)
         is_last = name == acts[-1][0]
-        if a.ndim == 3:  # (C,H,W) -> grille de cartes de caractéristiques
+        if a.ndim == 3:
             c = a.shape[0]
             body = _heat_grid(a, math.ceil(math.sqrt(c)) if c > 1 else 1, min(PANEL_W - 20, PANEL_H - 70))
             info = f"{c}x{a.shape[1]}x{a.shape[2]}"
-        else:  # vecteur de neurones
+        else:
             n = a.shape[0]
             if is_last:
                 body, info = _bars(probs), f"{n} sorties (softmax)"
@@ -245,7 +245,6 @@ def render_layers(acts, probs, cols=4) -> np.ndarray:
     return canvas
 
 
-# --------------------------------------------------------------------------- boucle principale
 
 def choose_model_interactive(runs: list[Path]) -> Path:
     print("Modèles disponibles :")
@@ -258,7 +257,6 @@ def choose_model_interactive(runs: list[Path]) -> Path:
 
 
 def draw_camera_view(frame, box, state, loaded, img28, mask, probs):
-    # affichage seul : niveaux de gris (le modèle reçoit toujours l'image couleur)
     view = cv2.cvtColor(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
     x0, y0, x1, y1 = box
     ok = img28 is not None
@@ -269,7 +267,7 @@ def draw_camera_view(frame, box, state, loaded, img28, mask, probs):
     _text(view, f"{loaded.name} [{loaded.ckpt}]", (8, 22), 0.5)
     cv2.putText(view, label, (x0, max(y0 - 10, 56)), cv2.FONT_HERSHEY_SIMPLEX, 1.1,
                 (0, 255, 0) if ok else (0, 0, 255), 2, cv2.LINE_AA)
-    # aperçu de l'entrée réelle du réseau (28x28 agrandi) et du masque
+
     thumb = cv2.resize((img28 * 255).astype(np.uint8) if ok else np.zeros((28, 28), np.uint8),
                        (112, 112), interpolation=cv2.INTER_NEAREST)
     view[40:152, view.shape[1] - 120:view.shape[1] - 8] = cv2.cvtColor(thumb, cv2.COLOR_GRAY2BGR)
