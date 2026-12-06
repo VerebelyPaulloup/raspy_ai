@@ -27,12 +27,20 @@ uv sync
 
 L'option `--no-download` crée uniquement les dossiers.
 
+Sans uv, `pip install -r requirements.txt` installe les mêmes versions (fichier généré depuis `uv.lock` avec `uv export --format requirements-txt --no-hashes --no-emit-project -o requirements.txt`).
+
 ## Utilisation
 
 ### Entraînement
 
 ```bash
 uv run main.py -c config/cnn_mnist_aug.json
+```
+
+Pour lancer toutes les configs de `config/` à la suite :
+
+```bash
+for c in config/*.json; do uv run main.py -c "$c" || echo "ÉCHEC: $c"; done
 ```
 
 Chaque run enregistre ses poids, courbes et métriques dans `models/<run>/`. Voir le [guide de lancement](documentations/LANCER_UN_RUN.md).

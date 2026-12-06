@@ -3,9 +3,17 @@
 ## Lancer
 
 ```
-uv run main.py -c config/config_mlp.json
-uv run main.py -c config/config_cnn.json
+uv run main.py -c config/mlp_mnist_noaug.json
+uv run main.py -c config/cnn_mnist_aug.json
 ```
+
+Pour lancer tous les entraînements à la suite (une config après l'autre) :
+
+```bash
+for c in config/*.json; do uv run main.py -c "$c" || echo "ÉCHEC: $c"; done
+```
+
+Un run qui échoue est signalé et la boucle passe au suivant.
 
 Chaque run crée `models/<MODELE>_<dataset>_<date_heure>/` avec les poids, les matrices de confusion, `report.md`, `metrics.json`, les courbes et une copie de la config.
 
